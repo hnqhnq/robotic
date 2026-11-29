@@ -1,9 +1,11 @@
 # Local artifacts (not committed)
-data/
+/data/
 checkpoints/
 runs/
 logs/
 wandb/
+save_records/*
+!save_records/README.md
 
 # LIBERO sim (clone via setup_env_autodl.sh or manual install)
 openvla-oft/LIBERO/

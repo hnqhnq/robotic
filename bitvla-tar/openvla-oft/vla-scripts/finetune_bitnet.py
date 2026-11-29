@@ -4,6 +4,8 @@ finetune.py
 Fine-tunes OpenVLA via LoRA.
 """
 
+import csv
+import json
 import os
 import random
 import re
@@ -11,7 +13,7 @@ import shutil
 import signal
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Dict, Optional, Tuple, Type
@@ -573,6 +575,41 @@ def log_metrics_to_wandb(metrics, prefix, step, wandb_entity) -> None:
     wandb_entity.log(log_dict, step=step)
 
 
+def write_training_config(run_dir: Path, cfg) -> None:
+    """Persist hyperparameters next to checkpoints (paper / ablation reproducibility)."""
+    payload = {k: v for k, v in asdict(cfg).items() if isinstance(v, (str, int, float, bool, type(None)))}
+    payload["written_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    (run_dir / "training_config.json").write_text(json.dumps(payload, indent=2, sort_keys=True))
+
+
+def init_training_metrics_csv(run_dir: Path) -> Path:
+    path = run_dir / "training_metrics.csv"
+    if not path.exists():
+        path.write_text(
+            "step,loss,curr_action_l1,next_actions_l1,tar_loss,learning_rate,runtime_s\n",
+            encoding="utf-8",
+        )
+    return path
+
+
+def append_training_metrics_csv(
+    path: Path, step: int, metrics: dict, learning_rate: float, runtime_s: float
+) -> None:
+    """Append one row (same columns as report/data/v4tar01_train_curve.csv)."""
+    with path.open("a", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerow(
+            [
+                step,
+                metrics.get("loss_value", ""),
+                metrics.get("curr_action_l1_loss", ""),
+                metrics.get("next_actions_l1_loss", ""),
+                metrics.get("tar_loss", ""),
+                learning_rate,
+                round(runtime_s, 1),
+            ]
+        )
+
+
 def save_training_checkpoint(
     cfg,
     run_dir,
@@ -711,6 +748,11 @@ def finetune(cfg: FinetuneConfig) -> None:
 
     # GPU setup
     distributed_state = PartialState()
+    if distributed_state.is_main_process:
+        write_training_config(run_dir, cfg)
+        metrics_csv_path = init_training_metrics_csv(run_dir)
+    else:
+        metrics_csv_path = run_dir / "training_metrics.csv"
     if dist.is_initialized():
         # FSDP full-state checkpoint gather can exceed the default 10-minute NCCL timeout.
         try:
@@ -743,11 +785,13 @@ def finetune(cfg: FinetuneConfig) -> None:
     # Initialize wandb logging (offline by default via WANDB_MODE; see scripts/train_tar.sh)
     if distributed_state.is_main_process and cfg.use_wandb:
         wandb_mode = os.environ.get("WANDB_MODE", "offline")
+        wandb_cfg = {k: v for k, v in asdict(cfg).items() if isinstance(v, (str, int, float, bool, type(None)))}
         wandb.init(
             entity=cfg.wandb_entity,
             project=cfg.wandb_project,
             name=f"ft+{run_id}",
             mode=wandb_mode,
+            config=wandb_cfg,
         )
 
     # Print detected constants
@@ -1076,6 +1120,7 @@ def finetune(cfg: FinetuneConfig) -> None:
     resume_from = cfg.resume_step if cfg.resume and cfg.resume_step is not None else 0
     last_completed_step = resume_from
     steps_since_resume = 0
+    train_start_time = time.time()
 
     try:
         with tqdm.tqdm(total=cfg.max_steps, initial=resume_from, leave=False) as progress:
@@ -1106,16 +1151,15 @@ def finetune(cfg: FinetuneConfig) -> None:
                     steps_since_resume += 1
                     log_step = resume_from + steps_since_resume if cfg.resume else steps_since_resume
 
-                    if (
-                        distributed_state.is_main_process
-                        and cfg.use_wandb
-                        and log_step % cfg.wandb_log_freq == 0
-                    ):
-                        log_metrics_to_wandb(smoothened_metrics, "VLA Train", log_step, wandb)
-                        wandb.log(
-                            {"VLA Train/Learning Rate": scheduler.get_last_lr()[0]},
-                            step=log_step,
+                    if distributed_state.is_main_process and log_step % cfg.wandb_log_freq == 0:
+                        lr = scheduler.get_last_lr()[0]
+                        runtime_s = time.time() - train_start_time
+                        append_training_metrics_csv(
+                            metrics_csv_path, log_step, smoothened_metrics, lr, runtime_s
                         )
+                        if cfg.use_wandb:
+                            log_metrics_to_wandb(smoothened_metrics, "VLA Train", log_step, wandb)
+                            wandb.log({"VLA Train/Learning Rate": lr}, step=log_step)
 
                     optimizer.step()
                     scheduler.step()

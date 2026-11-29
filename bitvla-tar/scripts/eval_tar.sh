@@ -17,6 +17,9 @@ CKPT="${1:?Usage: bash scripts/eval_tar.sh /path/to/checkpoint [label]}"
 LABEL="${2:-eval}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+unset PYOPENGL_PLATFORM
+export MUJOCO_GL="${MUJOCO_GL:-osmesa}"
+export PYTHONPATH="${ROOT}/openvla-oft/LIBERO:${ROOT}/openvla-oft/bitvla:${PYTHONPATH:-}"
 EVAL_SCRIPT="${ROOT}/openvla-oft/experiments/robot/libero/run_libero_eval_bitnet.py"
 LOG_DIR="${ROOT}/runs/eval_logs"
 mkdir -p "${LOG_DIR}"
