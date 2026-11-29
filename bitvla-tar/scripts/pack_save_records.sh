@@ -87,4 +87,4 @@ PY
 
 du -sh "${OUT}"
 echo "[pack] batch=${SAVE_BATCH} -> ${OUT}"
-echo "[pack] local download: scripts/download_save_records.sh (on your PC; see save_records/README.md)"
+echo "[pack] local download: save_records/download_save_records.sh (on your PC; see save_records/README.md)"

@@ -6,6 +6,7 @@ logs/
 wandb/
 save_records/*
 !save_records/README.md
+!save_records/download_save_records.sh
 
 # LIBERO sim (clone via setup_env_autodl.sh or manual install)
 openvla-oft/LIBERO/

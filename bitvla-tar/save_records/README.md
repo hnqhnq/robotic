@@ -3,7 +3,7 @@
 云上训练盘（`/root/autodl-tmp`）与系统盘（`overlay`）分离。把可写论文、可复现评测所需文件打成 **`save_records/saveN`**，在**本地电脑**拉取后，再在云上执行 `scripts/prune_after_save_records.sh --apply` 释放数据盘。
 
 - **打包（云上）**：`bash scripts/pack_save_records.sh` → 默认写入 `save_records/save1`（`SAVE_BATCH=save2` 可打下一批）
-- **下载（本地）**：`REMOTE=root@<你的AutoDL地址> BATCH=save1 bash scripts/download_save_records.sh`
+- **下载（本地）**：`REMOTE=root@<你的AutoDL地址> BATCH=save1 bash save_records/download_save_records.sh`
 - **勿提交 git**：`save_records/save*/` 已在 `.gitignore`（仅本 `README.md` 进库）
 
 ---
@@ -136,12 +136,12 @@ cd /path/to/bitvla-tar
 
 # AutoDL：把 root@xxxxx.autodl.com 换成控制台「SSH 登录」中的地址；非 22 端口用 PORT=
 REMOTE=root@YOUR_AUTODL_HOST BATCH=save1 \
-  bash scripts/download_save_records.sh
+  bash save_records/download_save_records.sh
 
 # 指定保存位置并校验 MANIFEST
 REMOTE=root@YOUR_AUTODL_HOST PORT=22 BATCH=save1 \
   DEST=~/robotic-backup/save1 VERIFY=1 \
-  bash scripts/download_save_records.sh
+  bash save_records/download_save_records.sh
 ```
 
 等价 **rsync**（可自行改路径）：
@@ -174,7 +174,7 @@ A1 评测结束后：
 # 云上
 SAVE_BATCH=save2 PACK_V4=0 bash scripts/pack_save_records.sh
 # 本地
-REMOTE=root@HOST BATCH=save2 bash scripts/download_save_records.sh
+REMOTE=root@HOST BATCH=save2 bash save_records/download_save_records.sh
 ```
 
 在本 README「批次索引」表中追加 save2 一行即可。
